@@ -75,7 +75,7 @@ export function render(el) {
       <div class="page-head">
         <div><p class="eyebrow">Email</p><h1 class="h1">Outbox</h1>
           ${s ? html`<p class="muted" style="margin:4px 0 0">${s.enabled ? html`Sending from <strong>${s.mailbox}</strong> · today ${s.sentToday.total}/${s.caps.totalPerDay} emails, ${s.sentToday.new}/${s.caps.newPerDay} new conversations` : 'Email is switched off on the server'}</p>` : ''}</div>
-        <div class="page-head__actions"><button class="btn btn--outline" data-refresh>${icon('refresh-cw')}Refresh</button></div>
+        <div class="page-head__actions">${s && s.enabled ? html`<button class="btn btn--outline" data-recheck title="Read the last 30 days of the inbox again and pick up any email that was missed">${icon('inbox')}Recheck inbox</button>` : ''}<button class="btn btn--outline" data-refresh>${icon('refresh-cw')}Refresh</button></div>
       </div>
       ${s && !s.enabled ? html`<div class="notice notice--warn">${icon('circle-alert')}<div><strong>Email is off.</strong> Drafts can be made and approved, but nothing sends until the trade@ mailbox is set up on the server (MS_MAILBOX and GRAPH_CLIENT_STATE in Coolify).</div></div>` : ''}
       ${s && s.enabled && !s.listening ? html`<div class="notice notice--warn">${icon('circle-alert')}<div>Not listening for replies yet. The server sets this up within a few minutes of starting; if it stays, check the Entra app has Mail.ReadWrite.</div></div>` : ''}
@@ -121,6 +121,14 @@ export function render(el) {
   (ui.items || []).forEach((item) => showEmail(el.querySelector(`[data-frame="${item.id}"]`), item.body_html));
 
   el.querySelector('[data-refresh]').addEventListener('click', () => { ui.items = null; render(el); });
+  const rc = el.querySelector('[data-recheck]');
+  if (rc) rc.addEventListener('click', () => busy(rc, () => serverApi('/api/mail/recheck-inbox', { method: 'POST', body: { days: 30 } }))
+    .then((r) => {
+      toast(r.missing ? `Found ${r.missing} missed email${r.missing === 1 ? '' : 's'} out of ${r.checked}: handling them now, they'll show on dealer pages within a minute`
+        : `All ${r.checked} emails from the last ${r.days} days were already picked up`);
+      // The server handles them in the background; look again once it's had time.
+      if (r.missing) setTimeout(() => { ui.items = null; if (location.hash.startsWith('#/outbox')) render(el); window.dispatchEvent(new Event('outbox-changed')); }, 45_000);
+    }).catch(() => {}));
   const rm = el.querySelector('[data-rematch]');
   if (rm) rm.addEventListener('click', () => busy(rm, () => serverApi('/api/mail/rematch', { method: 'POST', body: {} }))
     .then((r) => { const n = r.items.filter((x) => x.matched).length; toast(n ? `Matched ${n} email${n === 1 ? '' : 's'}` : 'Still no match: assign them by hand'); ui.items = null; render(el); window.dispatchEvent(new Event('outbox-changed')); }).catch(() => {}));
