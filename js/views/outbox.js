@@ -124,10 +124,18 @@ export function render(el) {
   const rc = el.querySelector('[data-recheck]');
   if (rc) rc.addEventListener('click', () => busy(rc, () => serverApi('/api/mail/recheck-inbox', { method: 'POST', body: { days: 30 } }))
     .then((r) => {
-      toast(r.missing ? `Found ${r.missing} missed email${r.missing === 1 ? '' : 's'} out of ${r.checked}: handling them now, they'll show on dealer pages within a minute`
-        : `All ${r.checked} emails from the last ${r.days} days were already picked up`);
+      const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+      const undone = (r.optOutsUndone || []).length;
+      const drafting = (r.unanswered || []).length;
+      const parts = [
+        r.missing ? `${n(r.missing, 'missed email', 'missed emails')} picked up` : '',
+        undone ? `${n(undone, 'wrong opt-out', 'wrong opt-outs')} undone (${r.optOutsUndone.map((x) => x.from).join(', ')})` : '',
+        drafting ? `the agent is drafting ${n(drafting, 'reply', 'replies')} to unread emails` : '',
+      ].filter(Boolean);
+      toast(parts.length ? `${parts.join('; ')}. Drafts land here within a couple of minutes.`
+        : `All ${r.checked} emails from the last ${r.days} days are picked up, and every unread one has a reply or a draft`);
       // The server handles them in the background; look again once it's had time.
-      if (r.missing) setTimeout(() => { ui.items = null; if (location.hash.startsWith('#/outbox')) render(el); window.dispatchEvent(new Event('outbox-changed')); }, 45_000);
+      if (parts.length) setTimeout(() => { ui.items = null; if (location.hash.startsWith('#/outbox')) render(el); window.dispatchEvent(new Event('outbox-changed')); }, 90_000);
     }).catch(() => {}));
   const rm = el.querySelector('[data-rematch]');
   if (rm) rm.addEventListener('click', () => busy(rm, () => serverApi('/api/mail/rematch', { method: 'POST', body: {} }))
