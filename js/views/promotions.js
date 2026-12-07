@@ -9,7 +9,7 @@ import {
   promoState, loadPromotions, savePromotion, newPromotionId, perk, phase, headline, eligibility, qualifyingOrders,
   thresholdOrders, discountStatus, AUDIENCES, COST_NOTES, DAYS_LEFT, FREE_ROLL_DESIGNS,
 } from '../promotions.js';
-import { emailState, loadEmailTemplates, saveEmailTemplates } from '../email-templates.js';
+import { emailState, loadEmailTemplates, saveEmailTemplates, isInvoiceTemplate } from '../email-templates.js';
 import { serverApi, SERVER_FEATURES } from '../server.js';
 import { TRADE_SERVER } from '../env.js';
 
@@ -287,7 +287,7 @@ function openEditor(el, existing) {
   };
   const t = perk(d, 'threshold') || { kind: 'threshold', minSpend: '', percent: '', discountId: '' };
   const f = perk(d, 'free-rolls') || { kind: 'free-rolls', everyRolls: '', freeRolls: '', designs: FREE_ROLL_DESIGNS };
-  const usable = emailState.set.templates.filter((x) => x.active !== false);
+  const usable = emailState.set.templates.filter((x) => x.active !== false && !isInvoiceTemplate(x));
   openDrawer({
     eyebrow: 'Promotion',
     title: existing ? 'Edit promotion' : 'New promotion',

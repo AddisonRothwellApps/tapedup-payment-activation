@@ -5,7 +5,7 @@
 import { state, PIPELINE, label } from '../store.js';
 import { html, raw, icon, toast, openDrawer, busy, loadingBlock, showEmail } from '../ui.js';
 import { richTextShell, mountRichText } from '../rich-text.js';
-import { emailState, loadEmailTemplates, saveEmailTemplates, FIELDS, TONES, DEFAULT_SET, unknownFields } from '../email-templates.js';
+import { emailState, loadEmailTemplates, saveEmailTemplates, FIELDS, INVOICE_FIELDS, isInvoiceTemplate, TONES, DEFAULT_SET, unknownFields } from '../email-templates.js';
 import { serverApi, SERVER_FEATURES } from '../server.js';
 import { TRADE_SERVER } from '../env.js';
 
@@ -50,8 +50,8 @@ export function render(el) {
             <tr class="${t.active === false ? 'muted' : ''}">
               <td><div class="strong">${t.name}${t.isNew ? html` <span class="badge badge--cyan">New: save to use</span>` : ''}</div><div class="small muted">${t.subject}</div></td>
               <td class="nowrap"><span class="badge">${t.stage}</span>${t.firstTouch ? html` <span class="badge badge--cyan" title="Starts a new conversation: counts against the daily limit">New conversation</span>` : ''}</td>
-              <td class="hide-sm nowrap small">${t.delayDays ? `${t.delayDays} days after the last email` : 'When drafted'}</td>
-              <td class="hide-sm nowrap small">${t.approval === 'auto' ? 'Automatic (agent)' : 'You approve'}</td>
+              <td class="hide-sm nowrap small">${isInvoiceTemplate(t) ? 'When the Xero invoice is made' : t.delayDays ? `${t.delayDays} days after the last email` : 'When drafted'}</td>
+              <td class="hide-sm nowrap small">${t.approval === 'auto' ? (isInvoiceTemplate(t) ? html`<span class="strong">Sends automatically</span>` : 'Automatic (agent)') : 'You approve'}</td>
               <td class="nowrap" style="text-align:right">${t.active === false ? html`<span class="small muted" style="margin-right:8px">Off</span>` : ''}<button class="btn btn--sm btn--outline" data-edit="${t.key}">${icon('pencil', 'i--sm')}Edit</button></td>
             </tr>`)}</tbody>
         </table></div>
@@ -101,7 +101,8 @@ function openEditor(el, existing) {
       <div class="field"><span>Email</span>
         ${richTextShell({ label: 'Email', rows: 12 })}
         <textarea data-f="body" hidden>${t.body}</textarea></div>
-      <div class="row row--wrap" style="gap:6px"><span class="small muted">Insert:</span>${FIELDS.map(([k, name]) => html`<button type="button" class="btn btn--ghost btn--sm" data-insert="${k}" title="${name}" style="text-transform:none;letter-spacing:0">{${k}}</button>`)}</div>
+      ${isInvoiceTemplate(t) ? html`<p class="small muted" style="margin:0">Sent to the dealer (their finance address if they have one) when a trade order's Xero invoice is made, with the invoice PDF attached. The invoice fields come from Xero.</p>` : ''}
+      <div class="row row--wrap" style="gap:6px"><span class="small muted">Insert:</span>${[...(isInvoiceTemplate(t) ? INVOICE_FIELDS : []), ...FIELDS].map(([k, name]) => html`<button type="button" class="btn btn--ghost btn--sm" data-insert="${k}" title="${name}" style="text-transform:none;letter-spacing:0">{${k}}</button>`)}</div>
       <p class="small muted" style="margin:0" data-unknown></p>
       <div class="form-row">
         <label class="field"><span>Tone (for the agent)</span><select class="select" data-f="tone">${TONES.map(([k, name]) => html`<option value="${k}" ${k === t.tone ? raw('selected') : ''}>${name}</option>`)}</select></label>
@@ -111,7 +112,7 @@ function openEditor(el, existing) {
         <label class="field"><span>Starter offer to attach</span><select class="select" data-f="offerTemplateId"><option value="">None</option>${state.templates.map((o) => html`<option value="${o.id}" ${o.id === t.offerTemplateId ? raw('selected') : ''}>${o.name}</option>`)}</select></label>
         <label class="field"><span>Approval</span><select class="select" data-f="approval">
           <option value="always" ${t.approval !== 'auto' ? raw('selected') : ''}>Always ask me first</option>
-          <option value="auto" ${t.approval === 'auto' ? raw('selected') : ''}>Agent may send it (when auto-send is on)</option></select></label>
+          <option value="auto" ${t.approval === 'auto' ? raw('selected') : ''}>${isInvoiceTemplate(t) ? 'Send automatically (no Outbox)' : 'Agent may send it (when auto-send is on)'}</option></select></label>
       </div>
       <label class="check"><input type="checkbox" data-f="firstTouch" ${t.firstTouch ? raw('checked') : ''}><span><span class="strong">Starts a new conversation</span><br><span class="muted small">Sent as a new email rather than a reply, and counts against the daily limit for new conversations.</span></span></label>
       <label class="check"><input type="checkbox" data-f="optOut" ${t.optOut ?? t.firstTouch ? raw('checked') : ''}><span><span class="strong">Add the TapedUp Limited line with "reply STOP to opt out"</span><br><span class="muted small">Keep this on for anyone who isn't a customer yet.</span></span></label>

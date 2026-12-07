@@ -3,6 +3,7 @@
 // from the original one-page activation screen -- same lookups and
 // mutations, laid out as one list.
 import { sampleSettingsCard, mountSampleSettings } from './sample-settings.js';
+import { xeroSetupCard, mountXeroSetup } from './xero.js';
 import { gql, assertOk } from '../api.js';
 import { hasScope, hasAllOrders } from '../store.js';
 import { html, icon, toast, busy } from '../ui.js';
@@ -178,6 +179,8 @@ export function render(el) {
         </div>
       </section>
 
+      ${xeroSetupCard()}
+
       ${sampleSettingsCard()}
 
       <section class="card">
@@ -202,6 +205,7 @@ export function render(el) {
     </div>`);
 
   mountSampleSettings(el.querySelector('[data-sample-settings]'));
+  mountXeroSetup(el.querySelector('[data-xero-setup]'));
   const connect = el.querySelector('[data-connect]');
   if (connect) connect.addEventListener('click', () => {
     busy(connect, connectTradeServer)

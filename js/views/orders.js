@@ -5,6 +5,7 @@
 // click away.
 import { state, hasAllOrders, label, sublabel, orderSummary } from '../store.js';
 import { html, icon, money, fmtDate, adminUrl } from '../ui.js';
+import { loadInvoices, invoiceBadge, invoicePanel, wireInvoiceButtons } from './xero.js';
 
 const ui = { q: '', status: 'all', limit: 100, open: new Set() };
 const STATUSES = [['all', 'All'], ['unfulfilled', 'To fulfil'], ['unpaid', 'Unpaid'], ['cancelled', 'Cancelled']];
@@ -48,6 +49,7 @@ export function render(el) {
   }));
   pick('status', 'status');
   renderResults(el);
+  loadInvoices(() => { if (el.isConnected) renderResults(el); });
 }
 
 function renderResults(el) {
@@ -58,7 +60,7 @@ function renderResults(el) {
   box.innerHTML = String(html`
     <div class="card card--flush ${state.ordersSyncing ? 'is-stale' : ''}">
       ${shown.length ? html`<div class="table-wrap"><table class="table">
-        <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="hide-sm">Items</th><th class="r">Total</th><th>Payment</th><th>Fulfilment</th></tr></thead>
+        <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="hide-sm">Items</th><th class="r">Total</th><th>Payment</th><th>Fulfilment</th><th class="hide-sm">Invoice</th></tr></thead>
         <tbody>${shown.map((o) => {
           const c = state.byNumericId.get(o.cust);
           return html`
@@ -70,13 +72,15 @@ function renderResults(el) {
               <td class="r">${money(o.total)}</td>
               <td class="nowrap">${pretty(o.pay)}</td>
               <td class="nowrap">${pretty(o.ful)}</td>
+              <td class="nowrap hide-sm">${invoiceBadge(o.id)}</td>
             </tr>
-            ${ui.open.has(o.id) ? html`<tr><td colspan="7" style="background:var(--surface-subtle)">
+            ${ui.open.has(o.id) ? html`<tr><td colspan="8" style="background:var(--surface-subtle)">
               <div class="list">${o.lines.map(([title, variant, qty, amount]) => html`<div class="list__item"><span class="list__main">${title}${variant ? html` <span class="muted">· ${variant}</span>` : ''}</span><span class="num">${qty} ×</span><span class="num" style="width:90px;text-align:right">${money(amount)}</span></div>`)}</div>
               <div class="row row--wrap" style="margin-top:8px">
                 <a class="btn btn--sm" href="${adminUrl(`orders/${o.id}`)}" target="_top">${icon('external-link', 'i--sm')}Open in Shopify</a>
                 <a class="btn btn--ghost btn--sm" href="#/customers/${c.numericId}">${icon('users', 'i--sm')}${label(c)}</a>
               </div>
+              ${o.x || o.imp ? '' : invoicePanel(o)}
             </td></tr>` : ''}`;
         })}</tbody></table></div>
         ${list.length > shown.length ? html`<div class="row" style="justify-content:center;padding:14px"><button class="btn btn--ghost btn--sm" data-more>Show more (${list.length - shown.length} more)</button></div>` : ''}`
@@ -88,6 +92,7 @@ function renderResults(el) {
     if (ui.open.has(tr.dataset.order)) ui.open.delete(tr.dataset.order); else ui.open.add(tr.dataset.order);
     renderResults(el);
   }));
+  wireInvoiceButtons(box, () => renderResults(el));
   const more = box.querySelector('[data-more]');
   if (more) more.addEventListener('click', () => { ui.limit += 200; renderResults(el); });
 }

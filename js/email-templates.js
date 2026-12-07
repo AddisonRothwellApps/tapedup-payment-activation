@@ -25,6 +25,18 @@ export const FIELDS = [
   ['sister_sites', 'Sister centres that stock us'],
 ];
 
+// Filled from the Xero invoice: only in the two invoice templates.
+export const INVOICE_FIELDS = [
+  ['order_number', 'Order number'],
+  ['invoice_number', 'Invoice number'],
+  ['invoice_total', 'Invoice total'],
+  ['due_date', 'Due date'],
+  ['pay_link', 'Pay online link'],
+];
+
+/** Invoice templates are sent by the Xero invoicing, never picked for a dealer by hand. */
+export const isInvoiceTemplate = (t) => t && t.kind === 'invoice';
+
 export const TONES = [
   ['brand', 'TapedUp voice: confident, then a joke'],
   ['friendly', 'Friendly professional'],
@@ -247,6 +259,32 @@ Order at tapedup.co.uk, signed in with this email address, or just reply with wh
 
 Cheers,`,
     },
+    {
+      // Sent by the Xero invoicing when a trade order's invoice is made, with
+      // the PDF attached. "Send automatically" skips the Outbox.
+      key: 'invoice-unpaid', kind: 'invoice', name: 'Invoice (to pay)', stage: 'Active dealer', firstTouch: false, optOut: false, delayDays: 0, approval: 'always', tone: 'friendly', offerTemplateId: '', active: true,
+      subject: 'Invoice {invoice_number} for your TapedUp order {order_number}',
+      body: `Hi {first_name|there},
+
+Thanks for your order {order_number}. Your invoice {invoice_number} for {invoice_total} is attached, due by {due_date}.
+
+You can also view it and pay online here: {pay_link}
+
+Any questions, just reply to this email.
+
+Cheers,`,
+    },
+    {
+      key: 'invoice-paid', kind: 'invoice', name: 'Invoice (already paid)', stage: 'Active dealer', firstTouch: false, optOut: false, delayDays: 0, approval: 'always', tone: 'friendly', offerTemplateId: '', active: true,
+      subject: 'Invoice {invoice_number} for your TapedUp order {order_number}',
+      body: `Hi {first_name|there},
+
+Thanks for your order {order_number}. Your invoice {invoice_number} for {invoice_total} is attached for your records. It's already paid, so there's nothing more to do.
+
+Any questions, just reply to this email.
+
+Cheers,`,
+    },
   ],
 };
 
@@ -288,6 +326,6 @@ export async function saveEmailTemplates(set) {
 
 /** Merge fields typed in a template that aren't ones we know how to fill. */
 export function unknownFields(text) {
-  const known = new Set(FIELDS.map(([k]) => k));
+  const known = new Set([...FIELDS, ...INVOICE_FIELDS].map(([k]) => k));
   return [...new Set([...String(text || '').matchAll(/\{([a-z_]+)(?:\|[^{}]*)?\}/g)].map((m) => m[1]).filter((k) => !known.has(k)))];
 }

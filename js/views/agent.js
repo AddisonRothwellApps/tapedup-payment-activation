@@ -3,7 +3,7 @@
 // server, so only at trade.tapedup.co.uk.
 import { html, raw, icon, ago, toast, busy, loadingBlock } from '../ui.js';
 import { serverApi, SERVER_FEATURES } from '../server.js';
-import { emailState, loadEmailTemplates, saveEmailTemplates } from '../email-templates.js';
+import { emailState, loadEmailTemplates, saveEmailTemplates, isInvoiceTemplate } from '../email-templates.js';
 import { TRADE_SERVER } from '../env.js';
 
 const ui = { days: 90, status: null, results: null, error: null, loading: null };
@@ -40,7 +40,7 @@ export function render(el) {
   const set = emailState.set;
   const a = set.agent || {};
   const pct = s.budgetUSD ? Math.min(100, (s.spentUSD / s.budgetUSD) * 100) : 0;
-  const autoTemplates = set.templates.filter((t) => t.approval === 'auto' && t.active !== false);
+  const autoTemplates = set.templates.filter((t) => t.approval === 'auto' && t.active !== false && !isInvoiceTemplate(t));
   const names = new Map(set.templates.map((t) => [t.key, t.name]));
   names.set('agent-reply', 'Agent replies');
   const tot = (ui.results || []).reduce((x, r) => ({ sent: x.sent + r.sent, replied: x.replied + r.replied, samples: x.samples + r.samples, accounts: x.accounts + r.accounts }), { sent: 0, replied: 0, samples: 0, accounts: 0 });

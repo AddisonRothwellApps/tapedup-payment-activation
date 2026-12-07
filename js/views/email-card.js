@@ -5,7 +5,7 @@
 // links there instead.
 import { html, icon, ago, toast, busy, loadingBlock, emailExcerpt } from '../ui.js';
 import { serverApi, SERVER_FEATURES } from '../server.js';
-import { emailState, loadEmailTemplates } from '../email-templates.js';
+import { emailState, loadEmailTemplates, isInvoiceTemplate } from '../email-templates.js';
 import { stageOf } from '../store.js';
 import { TRADE_SERVER } from '../env.js';
 
@@ -74,7 +74,8 @@ export async function mountDraftPicker(box, c) {
   if (c.crm.optOut) { box.innerHTML = String(html`<p class="muted small" style="margin:0">Opted out of email.</p>`); return; }
   if (!emailState.saved) { box.innerHTML = String(html`<p class="muted small" style="margin:0">Save the email <a href="#/templates">templates</a> once to start drafting.</p>`); return; }
   const stage = stageOf(c).stage;
-  const usable = emailState.set.templates.filter((t) => t.active !== false);
+  // Invoice emails are sent by the Xero invoicing, with the invoice attached: not drafted by hand.
+  const usable = emailState.set.templates.filter((t) => t.active !== false && !isInvoiceTemplate(t));
   const suggested = usable.find((t) => t.stage === stage);
   box.innerHTML = String(html`<div class="field"><span class="small muted">Draft an email</span><div class="row" style="gap:6px">
     <select class="select input--sm" data-tpl aria-label="Template" style="flex:1;min-width:0">${usable.map((t) => html`<option value="${t.key}" ${suggested && t.key === suggested.key ? 'selected' : ''}>${t.name}${t.stage === stage ? ' (suggested)' : ''}</option>`)}</select>
