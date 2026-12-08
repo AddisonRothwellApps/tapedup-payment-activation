@@ -31,7 +31,7 @@ export const INVOICE_FIELDS = [
   ['invoice_number', 'Invoice number'],
   ['invoice_total', 'Invoice total'],
   ['due_date', 'Due date'],
-  ['pay_link', 'Pay online link'],
+  ['invoice_link', 'View online link'],
 ];
 
 /** Invoice templates are sent by the Xero invoicing, never picked for a dealer by hand. */
@@ -268,7 +268,7 @@ Cheers,`,
 
 Thanks for your order {order_number}. Your invoice {invoice_number} for {invoice_total} is attached, due by {due_date}.
 
-You can also view it and pay online here: {pay_link}
+You can also view it online here: {invoice_link}
 
 Any questions, just reply to this email.
 

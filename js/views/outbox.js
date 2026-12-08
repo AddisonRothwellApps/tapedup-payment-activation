@@ -113,6 +113,10 @@ export function render(el) {
             ${item.agent_note ? html`<div class="notice notice--info" style="margin-bottom:12px">${icon('sparkles')}<div>${item.agent_note}</div></div>` : ''}
             ${item.error ? html`<div class="notice ${item.status === 'failed' ? 'notice--err' : 'notice--info'}" style="margin-bottom:12px">${icon('circle-alert')}<div>${item.error}</div></div>` : ''}
             ${replyingTo(item)}
+            ${Array.isArray(item.attachments) && item.attachments.length ? html`<div class="row row--wrap" style="gap:6px;align-items:center;margin-bottom:10px">
+              <span class="small muted">${icon('paperclip', 'i--sm')}Attached:</span>
+              ${item.attachments.map((a, n) => html`<a class="btn btn--outline btn--sm" href="/api/outbox/${item.id}/attachments/${n}" target="_blank" rel="noopener" title="Opens the file exactly as it will be attached">${icon('file-text', 'i--sm')}${a.name || 'attachment'}</a>`)}
+            </div>` : ''}
             <iframe class="email-frame" sandbox="" title="Email to ${item.customer_name || item.to_address}" data-frame="${item.id}"></iframe>
           </section>`)}</div>`}
     </div>`);
