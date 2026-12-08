@@ -57,7 +57,7 @@ export async function mountXeroSetup(card) {
       <p class="muted small" style="margin:12px 0 0">Checked every 5 minutes${s.since ? `, for orders since ${fmtDate(s.since)}` : '; only orders placed after you first switch one on'}.</p>
       <div class="notice notice--info" style="margin-top:12px">${icon('scale')}<div class="small">${s.recordsPayments
         ? 'Payments taken in Shopify are recorded on the invoice in Xero automatically.'
-        : html`<strong>Reconciling:</strong> invoices are left unpaid in Xero. In the bank feed, match each Shopify payout to the shop invoices it covers, and add the Shopify fees as an adjustment to 496 (Shopify transaction fees). Bank transfers from dealers match their invoice by amount and reference. Stop coding payouts straight to Sales - Retail, or sales count twice.`}</div></div>
+        : html`<strong>Reconciling:</strong> switch on "Shopify payouts" below and each payout's bank line matches with one click. Bank transfers from dealers match their invoice by amount and reference. Don't code payouts straight to Sales - Retail, or sales count twice.`}</div></div>
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
         <p style="margin:0"><span class="strong">Catch up past orders</span><br>
         <span class="muted small">Invoices orders placed before automatic invoicing started, dated on the order day, with no emails and nothing on dealer timelines. Trade orders you already invoiced by hand are linked, not invoiced again. Preview first.</span></p>
@@ -67,7 +67,10 @@ export async function mountXeroSetup(card) {
         </div>
         <div data-bf-out style="margin-top:10px"></div>
       </div>
+      <div data-payouts style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)"></div>
+      <div data-stock style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)"></div>
 `);
+    if (s.connected) { mountPayouts(body.querySelector('[data-payouts]')); mountStock(body.querySelector('[data-stock]')); }
     const dis = body.querySelector('[data-disconnect]');
     if (dis) armed(dis, () => busy(dis, () => serverApi('/api/xero/disconnect', { method: 'POST', body: {} })).then((r) => { s = r; toast('Xero disconnected'); draw(); }).catch(() => {}), 'Click again: stops invoicing');
     body.querySelectorAll('[data-auto]').forEach((box) => box.addEventListener('change', () => {
@@ -110,6 +113,83 @@ export async function mountXeroSetup(card) {
     });
   };
   draw();
+}
+
+const errBox = (err) => html`<div class="notice notice--err">${icon('circle-alert')}<div class="small">${err.message}</div></div>`;
+
+// Shopify payouts: posted to Xero so the payout's bank line matches with one click.
+async function mountPayouts(box) {
+  if (!box) return;
+  const intro = html`<p style="margin:0"><span class="strong">Shopify payouts</span><br>
+    <span class="muted small">For each payout: the orders' invoices are paid into the Shopify clearing account, Shopify's fees go to 496, and the payout is transferred to the bank on its date. In Bank reconciliation the payout line then shows its match: click OK. The clearing account goes back to £0 each time.</span></p>`;
+  box.innerHTML = String(html`${intro}<p class="muted small" style="margin:8px 0 0">Loading payouts…</p>`);
+  let v; let cfg;
+  try { [v, cfg] = await Promise.all([serverApi('/api/xero/payouts'), serverApi('/api/xero/sync')]); } catch (err) { box.innerHTML = String(html`${intro}${errBox(err)}`); return; }
+  const label = { ready: 'Ready to post', posted: 'Posted', needs_you: 'Needs you', failed: 'Failed' };
+  const opts = (sel) => v.banks.map((b) => html`<option value="${b.id}" ${b.id === sel ? 'selected' : ''}>${b.name}${b.code ? ` (${b.code})` : ''}</option>`);
+  const draw = () => {
+    const ready = v.payouts.filter((p) => p.state === 'ready' || p.state === 'failed').length;
+    box.innerHTML = String(html`${intro}
+      <div class="row row--wrap" style="gap:10px;align-items:center;margin-top:8px">
+        <label class="small muted">Clearing account <select class="input input--sm" data-pa="clearingAccountId" style="width:auto">${opts(v.clearing)}</select></label>
+        <label class="small muted">Payouts land in <select class="input input--sm" data-pa="bankAccountId" style="width:auto">${opts(v.bank)}</select></label>
+        <label class="small muted">Payouts from <input class="input input--sm" type="date" data-pa="payoutsSince" value="${v.since}" style="width:auto"></label>
+      </div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" data-pa-auto ${cfg.payouts ? 'checked' : ''}>
+        <span><span class="strong">Post new payouts automatically</span> <span class="muted small">checked every hour</span></span></label>
+      ${v.payouts.length ? html`<div class="table-wrap" style="margin-top:10px;max-height:320px;overflow:auto"><table class="table"><thead><tr><th>Payout</th><th class="num">Net</th><th>Invoices</th><th class="num">Fees</th><th>State</th><th></th></tr></thead>
+        <tbody>${v.payouts.map((p) => html`<tr><td class="nowrap">${fmtDate(p.date)}</td><td class="num">${money(p.net)}</td>
+          <td class="small">${p.state === 'posted' ? (p.summary?.invoices || []).join(', ') : (p.charges || []).map((c) => c.invoiceNumber).join(', ')}${(p.unmatched || []).length ? html` <span class="muted">+ ${p.unmatched.map((u) => u.order).join(', ')} (no invoice: Sales - Retail)</span>` : ''}</td>
+          <td class="num">${p.fees != null ? money(p.fees) : p.summary ? money(p.summary.fees) : ''}</td>
+          <td class="small">${label[p.state]}${(p.problems || []).length ? html` <span style="color:var(--state-danger)">${p.problems.join('; ')}</span>` : ''}${p.error && p.state === 'failed' ? html` <span style="color:var(--state-danger)">${p.error}</span>` : ''}</td>
+          <td>${p.state === 'ready' || p.state === 'failed' ? html`<button class="btn btn--sm btn--outline" data-pa-post="${p.payoutId}">Post</button>` : ''}</td></tr>`)}</tbody></table></div>`
+        : html`<p class="muted small" style="margin:10px 0 0">No Shopify payouts since ${fmtDate(v.since)}.</p>`}
+      ${ready > 1 ? html`<button class="btn btn--sm" style="margin-top:8px" data-pa-all>${icon('landmark', 'i--sm')}Post ${ready} payouts to Xero</button>` : ''}`);
+    const reload = () => Promise.all([serverApi('/api/xero/payouts'), serverApi('/api/xero/sync')]).then(([a, b]) => { v = a; cfg = b; draw(); });
+    box.querySelectorAll('[data-pa]').forEach((el) => el.addEventListener('change', () => {
+      busy(el, () => serverApi('/api/xero/sync', { method: 'POST', body: { [el.dataset.pa]: el.value } }).then(reload)).catch(() => {});
+    }));
+    const auto = box.querySelector('[data-pa-auto]');
+    auto.addEventListener('change', () => busy(auto, () => serverApi('/api/xero/sync', { method: 'POST', body: { payouts: auto.checked } }))
+      .then((r) => { cfg = r; toast(`Automatic payout posting ${r.payouts ? 'on' : 'off'}`); }).catch(() => { auto.checked = !auto.checked; }));
+    const post = (btn, payoutId) => busy(btn, () => serverApi('/api/xero/payouts/post', { method: 'POST', body: payoutId ? { payoutId } : {} }))
+      .then((r) => { toast(r.posted ? `${r.posted} payout${r.posted === 1 ? '' : 's'} posted: match ${r.posted === 1 ? 'it' : 'them'} in Bank reconciliation` : 'Nothing posted: see the table'); return reload(); })
+      .catch(() => reload().catch(() => {}));
+    box.querySelectorAll('[data-pa-post]').forEach((b) => b.addEventListener('click', () => post(b, b.dataset.paPost)));
+    const all = box.querySelector('[data-pa-all]');
+    if (all) all.addEventListener('click', () => post(all, null));
+  };
+  draw();
+}
+
+// Stock: Xero's tracked items moved to Shopify's available counts.
+async function mountStock(box) {
+  if (!box) return;
+  const intro = html`<p style="margin:0"><span class="strong">Stock: match Xero to Shopify</span><br>
+    <span class="muted small">Shopify's counts are right. Each tracked Xero item (matched by SKU) is moved to Shopify's available quantity: one zero-total bill for increases and one credit note for decreases, from "Inventory Adjustments", at the item's average cost, the other side on 240-002 Stock Count Adjustment.</span></p>`;
+  const show = async () => {
+    box.innerHTML = String(html`${intro}<p class="muted small" style="margin:8px 0 0">Comparing…</p>`);
+    let r; let cfg;
+    try { [r, cfg] = await Promise.all([serverApi('/api/xero/stock'), serverApi('/api/xero/sync')]); } catch (err) { box.innerHTML = String(html`${intro}${errBox(err)}`); return; }
+    const label = { change: 'Will change', same: 'Matches', no_cost: 'No cost in Xero: set a purchase price', not_in_shopify: 'Not in Shopify: left alone' };
+    const diff = r.items.filter((i) => i.state !== 'same');
+    box.innerHTML = String(html`${intro}
+      <label class="check" style="margin-top:10px"><input type="checkbox" data-st-auto ${cfg.stock ? 'checked' : ''}>
+        <span><span class="strong">Sync every night</span> <span class="muted small">after 2am${cfg.stockLastRun ? ` · last run ${fmtDate(cfg.stockLastRun)}` : ''}</span></span></label>
+      <p class="small" style="margin:10px 0 6px">${r.items.length} tracked items: ${r.changes} to change, ${r.items.filter((i) => i.state === 'same').length} already match.${r.untracked.length ? ` ${r.untracked.length} Shopify SKUs aren't tracked items in Xero.` : ''}</p>
+      ${diff.length ? html`<div class="table-wrap" style="max-height:320px;overflow:auto"><table class="table"><thead><tr><th>SKU</th><th class="num">Xero</th><th class="num">Shopify</th><th class="num">Change</th><th class="num">Value</th><th>State</th></tr></thead>
+        <tbody>${diff.map((i) => html`<tr><td class="small"><span class="strong">${i.code}</span><br><span class="muted">${i.name}</span></td><td class="num">${i.xero}</td><td class="num">${i.shopify ?? '–'}</td>
+          <td class="num">${i.change > 0 ? `+${i.change}` : i.change || ''}</td><td class="num">${i.value ? money(i.value) : ''}</td><td class="small">${label[i.state]}</td></tr>`)}</tbody></table></div>` : ''}
+      ${r.untracked.length ? html`<details style="margin-top:8px"><summary class="small muted">Shopify SKUs not tracked in Xero (${r.untracked.length})</summary><p class="small muted" style="margin:6px 0 0">${r.untracked.map((u) => `${u.code} (${u.shopify})`).join(', ')}</p></details>` : ''}
+      ${r.changes ? html`<button class="btn btn--sm" style="margin-top:8px" data-st-run>${icon('package-check', 'i--sm')}Update ${r.changes} item${r.changes === 1 ? '' : 's'} in Xero</button>` : ''}`);
+    const auto = box.querySelector('[data-st-auto]');
+    auto.addEventListener('change', () => busy(auto, () => serverApi('/api/xero/sync', { method: 'POST', body: { stock: auto.checked } }))
+      .then((c) => toast(`Nightly stock sync ${c.stock ? 'on' : 'off'}`)).catch(() => { auto.checked = !auto.checked; }));
+    const run = box.querySelector('[data-st-run]');
+    if (run) armed(run, () => busy(run, () => serverApi('/api/xero/stock/sync', { method: 'POST', body: {} }))
+      .then((x) => { toast(`Xero stock updated: ${x.up} up, ${x.down} down`); show(); }).catch(() => {}), 'Click again to post the adjustments');
+  };
+  show();
 }
 
 // --- On orders ---------------------------------------------------------------
