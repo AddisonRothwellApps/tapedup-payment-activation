@@ -57,7 +57,17 @@ export async function mountXeroSetup(card) {
       <p class="muted small" style="margin:12px 0 0">Checked every 5 minutes${s.since ? `, for orders since ${fmtDate(s.since)}` : '; only orders placed after you first switch one on'}.</p>
       <div class="notice notice--info" style="margin-top:12px">${icon('scale')}<div class="small">${s.recordsPayments
         ? 'Payments taken in Shopify are recorded on the invoice in Xero automatically.'
-        : html`<strong>Reconciling:</strong> invoices are left unpaid in Xero. In the bank feed, match each Shopify payout to the shop invoices it covers, and add the Shopify fees as an adjustment to 496 (Shopify transaction fees). Bank transfers from dealers match their invoice by amount and reference. Stop coding payouts straight to Sales - Retail, or sales count twice.`}</div></div>`);
+        : html`<strong>Reconciling:</strong> invoices are left unpaid in Xero. In the bank feed, match each Shopify payout to the shop invoices it covers, and add the Shopify fees as an adjustment to 496 (Shopify transaction fees). Bank transfers from dealers match their invoice by amount and reference. Stop coding payouts straight to Sales - Retail, or sales count twice.`}</div></div>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
+        <p style="margin:0"><span class="strong">Catch up past orders</span><br>
+        <span class="muted small">Invoices orders placed before automatic invoicing started, dated on the order day, with no emails and nothing on dealer timelines. Trade orders you already invoiced by hand are linked, not invoiced again. Preview first.</span></p>
+        <div class="row row--wrap" style="gap:6px;align-items:center;margin-top:8px">
+          <label class="small muted">From <input class="input input--sm" type="date" data-bf-from value="2026-08-01" style="width:auto"></label>
+          <button class="btn btn--sm btn--outline" data-bf-preview>${icon('eye', 'i--sm')}Preview</button>
+        </div>
+        <div data-bf-out style="margin-top:10px"></div>
+      </div>
+`);
     const dis = body.querySelector('[data-disconnect]');
     if (dis) armed(dis, () => busy(dis, () => serverApi('/api/xero/disconnect', { method: 'POST', body: {} })).then((r) => { s = r; toast('Xero disconnected'); draw(); }).catch(() => {}), 'Click again: stops invoicing');
     body.querySelectorAll('[data-auto]').forEach((box) => box.addEventListener('change', () => {
@@ -66,6 +76,38 @@ export async function mountXeroSetup(card) {
         .then((r) => { s = r; toast(`${which === 'trade' ? 'Trade' : 'Shop'} orders: automatic invoicing ${r[which] ? 'on' : 'off'}`); draw(); })
         .catch(() => { box.checked = !box.checked; });
     }));
+    const bfBtn = body.querySelector('[data-bf-preview]');
+    if (bfBtn) bfBtn.addEventListener('click', () => {
+      const out = body.querySelector('[data-bf-out]');
+      const from = body.querySelector('[data-bf-from]').value;
+      const label = { todo: 'To invoice', link: 'Link to', made: 'Made', linked: 'Linked', done: 'Already invoiced', skipped: 'Skipped', failed: 'Failed' };
+      const show = (r, running) => {
+        const counts = {};
+        r.items.forEach((i) => { counts[i.state] = (counts[i.state] || 0) + 1; });
+        const todoN = r.items.filter((i) => i.state === 'todo' || i.state === 'link').length;
+        out.innerHTML = String(html`
+          <p class="small" style="margin:0 0 8px">${r.items.length} orders from ${fmtDate(r.from)}: ${Object.entries(counts).map(([k, n]) => `${n} ${label[k].toLowerCase()}`).join(', ')}.</p>
+          <div class="table-wrap" style="max-height:320px;overflow:auto"><table class="table"><thead><tr><th>Order</th><th>Date</th><th>Type</th><th class="num">Total</th><th>Paid by</th><th>Invoice</th></tr></thead>
+          <tbody>${r.items.map((i) => html`<tr><td class="strong">${i.name}</td><td class="nowrap small">${fmtDate(i.date)}</td><td class="small">${i.channel === 'trade' ? 'Trade' : 'Shop'}</td><td class="num">${money(i.total)}</td><td class="small">${i.gateway.replace('Trade Account – Invoice / Net Terms', 'terms')}</td>
+            <td class="small">${label[i.state]}${i.invoiceNumber ? ` ${i.invoiceNumber}` : ''}${i.error ? html` <span style="color:var(--state-danger)">${i.error}</span>` : ''}</td></tr>`)}</tbody></table></div>
+          ${todoN ? html`<button class="btn btn--sm" style="margin-top:8px" data-bf-run ${running ? 'disabled' : ''}>${icon('receipt', 'i--sm')}${running ? `Invoicing… ${todoN} to go` : `Invoice ${todoN} order${todoN === 1 ? '' : 's'} in Xero`}</button>` : ''}`);
+        const run = out.querySelector('[data-bf-run]');
+        if (run && !running) run.addEventListener('click', async () => {
+          let r2 = r;
+          show(r2, true);
+          try {
+            for (let n = 0; n < 40; n++) {
+              r2 = await serverApi('/api/xero/backfill', { method: 'POST', body: { from, to: r.to, run: true } });
+              show(r2, r2.left > 0);
+              if (!r2.left || r2.items.some((i) => i.state === 'todo' && i.error)) break;
+              await new Promise((ok) => setTimeout(ok, 8000)); // Xero allows 60 calls a minute
+            }
+            toast(r2.left ? `${r2.left} still to do: run it again in a minute` : 'Past orders are invoiced in Xero');
+          } catch (err) { show(r2, false); }
+        });
+      };
+      busy(bfBtn, () => serverApi('/api/xero/backfill', { method: 'POST', body: { from } })).then((r) => show(r, false)).catch(() => {});
+    });
   };
   draw();
 }
